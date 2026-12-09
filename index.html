@@ -1,0 +1,2042 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#020617" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>RutaFlex & Planet — Gestión de Repartos</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Leaflet.js CSS & JS (Mapa interactivo OpenStreetMap) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Tesseract.js v5 (OCR en el navegador) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
+    }
+
+    @keyframes scanline {
+      0% { top: 8%; }
+      50% { top: 88%; }
+      100% { top: 8%; }
+    }
+    .scan-laser {
+      animation: scanline 2.4s ease-in-out infinite;
+    }
+
+    /* Ajustes de Leaflet para UI móvil */
+    .leaflet-container {
+      font-family: 'Inter', sans-serif !important;
+      z-index: 10;
+    }
+    .leaflet-popup-content-wrapper {
+      border-radius: 18px !important;
+      padding: 0 !important;
+      box-shadow: 0 12px 28px rgba(2, 6, 23, 0.25) !important;
+      overflow: hidden;
+    }
+    .leaflet-popup-content {
+      margin: 0 !important;
+      width: 265px !important;
+    }
+    .leaflet-popup-close-button {
+      top: 8px !important;
+      right: 8px !important;
+      width: 26px !important;
+      height: 26px !important;
+      background: rgba(15, 23, 42, 0.75) !important;
+      color: #fff !important;
+      border-radius: 9999px !important;
+      display: flex !important;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px !important;
+      line-height: 1 !important;
+    }
+
+    /* Marcadores personalizados de Leaflet */
+    .custom-pin {
+      background: transparent !important;
+      border: none !important;
+    }
+
+    /* Scrollbar limpio */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen pb-28 select-none">
+
+  <!-- ===================================================================== -->
+  <!-- ENCABEZADO FIJO SUPERIOR: MARCA, BUSCADOR, CONTADORES Y VISTAS        -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-40 bg-slate-950 text-white shadow-xl border-b border-slate-800">
+    <div class="max-w-xl mx-auto px-4 pt-3 pb-3">
+      
+      <!-- Fila 1: Título, Botón Buscar y Botón Limpiar Día -->
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="bg-amber-400 text-slate-950 p-2 rounded-xl shadow-sm shrink-0">
+            <i data-lucide="truck" class="w-5 h-5 stroke-[2.5]"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base font-extrabold tracking-tight leading-none truncate">
+              Ruta<span class="text-amber-400">Flex</span> <span class="text-slate-400 font-normal">&</span> <span class="text-teal-400">Planet</span>
+            </h1>
+            <p class="text-[11px] text-slate-400 mt-0.5 font-medium truncate" id="headerDate">Jornada activa</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Botón toggle de búsqueda por dirección -->
+          <button onclick="toggleSearchBar()" id="toggleSearchBtn" class="min-h-[40px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-slate-200 border border-slate-800 text-xs font-bold flex items-center gap-1.5 transition" title="Buscar por dirección">
+            <i data-lucide="search" class="w-4 h-4 text-amber-400"></i>
+            <span>Buscar</span>
+          </button>
+
+          <!-- Botón Limpiar Día -->
+          <button onclick="openResetModal()" class="min-h-[40px] px-3 rounded-xl bg-slate-900 hover:bg-red-950/60 active:scale-95 text-slate-300 hover:text-red-300 border border-slate-800 text-xs font-bold flex items-center gap-1.5 transition" title="Limpiar Día">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Limpiar Día</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Barra desplegable de búsqueda por dirección -->
+      <div id="searchBarContainer" class="hidden mb-3">
+        <div class="relative">
+          <i data-lucide="map-pin" class="w-4 h-4 text-amber-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input
+            type="text"
+            id="searchInput"
+            oninput="handleSearchInput()"
+            placeholder="Filtrar por calle, esquina, manzana/solar o barrio..."
+            class="w-full bg-slate-900 border border-slate-700 rounded-2xl pl-10 pr-10 py-2.5 text-sm font-medium text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400"
+          />
+          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1.5 rounded-lg">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Fila 2: 3 Tarjetas de Contadores en Vivo -->
+      <div class="grid grid-cols-3 gap-2 mb-2.5">
+        <div class="bg-slate-900/95 border border-slate-800 rounded-xl py-2 px-2 text-center">
+          <span class="block text-[10px] uppercase tracking-wider font-bold text-slate-400">Cargados</span>
+          <span id="countTotal" class="text-xl font-black text-white leading-tight">0</span>
+        </div>
+        <div class="bg-amber-500/15 border border-amber-500/35 rounded-xl py-2 px-2 text-center">
+          <span class="block text-[10px] uppercase tracking-wider font-bold text-amber-300">Pendientes</span>
+          <span id="countPending" class="text-xl font-black text-amber-400 leading-tight">0</span>
+        </div>
+        <div class="bg-emerald-500/15 border border-emerald-500/35 rounded-xl py-2 px-2 text-center">
+          <span class="block text-[10px] uppercase tracking-wider font-bold text-emerald-300">Entregados</span>
+          <span id="countDelivered" class="text-xl font-black text-emerald-400 leading-tight">0</span>
+        </div>
+      </div>
+
+      <!-- Barra de progreso -->
+      <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden mb-3">
+        <div id="progressBar" class="bg-gradient-to-r from-amber-400 to-emerald-400 h-full transition-all duration-300 rounded-full" style="width: 0%"></div>
+      </div>
+
+      <!-- Fila 3: Selector de Vista Principal (Vista Lista vs Vista Mapa) -->
+      <div class="grid grid-cols-2 gap-2 bg-slate-900 p-1 rounded-2xl border border-slate-800">
+        <button onclick="switchMainView('list')" id="viewBtn-list" class="min-h-[42px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition bg-amber-400 text-slate-950 shadow-sm">
+          <i data-lucide="list-checks" class="w-4 h-4"></i>
+          <span>Vista Lista</span>
+        </button>
+        <button onclick="switchMainView('map')" id="viewBtn-map" class="min-h-[42px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition text-slate-300 hover:text-white">
+          <i data-lucide="map" class="w-4 h-4"></i>
+          <span>Vista Mapa</span>
+          <span id="mapBadgeCount" class="bg-slate-800 text-slate-300 text-[10px] px-1.5 py-0.5 rounded-md">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- SECCIÓN A: VISTA LISTA DE PAQUETES                                    -->
+  <!-- ===================================================================== -->
+  <main id="listViewSection" class="max-w-xl mx-auto px-4 pt-3.5">
+    
+    <!-- Filtros por estado (Todos / Pendientes / Entregados) -->
+    <div class="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm mb-3.5">
+      <button onclick="setFilter('all')" id="tab-all" class="min-h-[38px] text-xs font-extrabold rounded-xl transition bg-slate-900 text-white shadow-sm">
+        Todos
+      </button>
+      <button onclick="setFilter('pending')" id="tab-pending" class="min-h-[38px] text-xs font-extrabold rounded-xl transition text-slate-500 hover:text-slate-900">
+        Pendientes
+      </button>
+      <button onclick="setFilter('delivered')" id="tab-delivered" class="min-h-[38px] text-xs font-extrabold rounded-xl transition text-slate-500 hover:text-slate-900">
+        Entregados
+      </button>
+    </div>
+
+    <!-- Contenedor de tarjetas de entrega -->
+    <div id="packagesList" class="space-y-3.5"></div>
+
+    <!-- Estado vacío / Bienvenida -->
+    <div id="emptyState" class="hidden bg-white border border-slate-200 rounded-3xl p-6 text-center shadow-sm mt-2">
+      <div class="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3 text-slate-500">
+        <i data-lucide="package-search" class="w-8 h-8"></i>
+      </div>
+      <h2 class="text-lg font-extrabold text-slate-800">Sin paquetes para mostrar</h2>
+      <p class="text-sm text-slate-500 mt-1 max-w-xs mx-auto">
+        Tocá <strong>Escanear Etiqueta</strong> para leer una etiqueta con la cámara o probá con los ejemplos reales abajo.
+      </p>
+
+      <!-- Botones de prueba rápida -->
+      <div class="mt-5 pt-4 border-t border-slate-100 space-y-2.5">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pruebas instantáneas (Solymar / Médanos)</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button onclick="loadDemoPreset('flex')" class="min-h-[48px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200 text-xs font-extrabold transition active:scale-95">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+            Probar Ejemplo ML Flex
+          </button>
+          <button onclick="loadDemoPreset('planet')" class="min-h-[48px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-teal-50 hover:bg-teal-100 text-teal-950 border border-teal-200 text-xs font-extrabold transition active:scale-95">
+            <span class="w-2.5 h-2.5 rounded-full bg-teal-500"></span>
+            Probar Ejemplo Planet Express
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- SECCIÓN B: VISTA MAPA INTERACTIVO (LEAFLET + OPENSTREETMAP)           -->
+  <!-- ===================================================================== -->
+  <section id="mapViewSection" class="hidden max-w-xl mx-auto px-4 pt-3.5">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+      
+      <!-- Barra superior del mapa: leyenda + centrar ruta -->
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-3 text-xs font-bold">
+          <span class="flex items-center gap-1.5 text-amber-700">
+            <span class="w-3 h-3 rounded-full bg-amber-500 border-2 border-white shadow"></span>
+            Pendiente
+          </span>
+          <span class="flex items-center gap-1.5 text-emerald-700">
+            <span class="w-3 h-3 rounded-full bg-emerald-500 border-2 border-white shadow"></span>
+            Entregado
+          </span>
+        </div>
+
+        <button onclick="fitMapToMarkers()" class="py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 active:scale-95 transition">
+          <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>Centrar Ruta</span>
+        </button>
+      </div>
+
+      <!-- Contenedor del Mapa -->
+      <div class="relative">
+        <div id="deliveryMap" class="w-full h-[60vh] min-h-[380px] bg-slate-200"></div>
+        
+        <!-- Banner indicador de geocodificación en curso -->
+        <div id="geocodingBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-slate-950/90 text-white text-xs font-bold px-3.5 py-2 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+          <i data-lucide="loader-2" class="w-3.5 h-3.5 text-amber-400 animate-spin"></i>
+          <span>Ubicando dirección en el mapa...</span>
+        </div>
+      </div>
+
+      <!-- Pie informativo sobre arrastre de pines -->
+      <div class="px-4 py-2.5 bg-amber-50/80 border-t border-amber-100 flex items-start gap-2 text-[11px] text-amber-950 font-medium">
+        <i data-lucide="hand" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+        <span><strong>Tip Ciudad de la Costa:</strong> Tocá un pin para ver el destinatario y fotos. Si es manzana/solar, podés <strong>mantener apretado y arrastrar el pin</strong> para clavarlo en la casa exacta.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- BARRA INFERIOR FIJA DE ACCIONES RÁPIDAS (BOTONES >= 48PX)             -->
+  <!-- ===================================================================== -->
+  <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+    <div class="max-w-xl mx-auto flex items-center gap-2.5">
+      <button onclick="openScannerModal()" class="flex-1 min-h-[52px] bg-slate-950 hover:bg-slate-800 active:scale-[0.98] text-white font-extrabold text-sm px-4 rounded-2xl shadow-md flex items-center justify-center gap-2.5 transition">
+        <i data-lucide="camera" class="w-5 h-5 text-amber-400"></i>
+        <span>Escanear Etiqueta</span>
+      </button>
+
+      <button onclick="openManualModal()" class="min-h-[52px] bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-900 font-extrabold text-sm px-4 rounded-2xl border border-slate-300 flex items-center justify-center gap-1.5 transition">
+        <i data-lucide="plus" class="w-5 h-5"></i>
+        <span>Carga Manual</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: ESCÁNER DE ETIQUETA (CÁMARA TRASERA + GALERÍA + OCR)         -->
+  <!-- ===================================================================== -->
+  <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg mx-auto rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
+      
+      <div class="px-5 py-4 bg-slate-950 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="scan-text" class="w-5 h-5 text-amber-400"></i>
+          <h3 class="font-extrabold text-base">Escanear Etiqueta</h3>
+        </div>
+        <button onclick="closeScannerModal()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4">
+        
+        <!-- Selector de modo: Cámara trasera nativa vs Cámara en vivo -->
+        <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-2xl">
+          <button id="modePhotoBtn" onclick="switchScanMode('photo')" class="min-h-[42px] px-3 rounded-xl text-xs font-extrabold bg-white text-slate-900 shadow-sm transition">
+            Foto Trasera / Galería
+          </button>
+          <button id="modeLiveBtn" onclick="switchScanMode('live')" class="min-h-[42px] px-3 rounded-xl text-xs font-extrabold text-slate-500 hover:text-slate-900 transition">
+            Cámara en Vivo
+          </button>
+        </div>
+
+        <!-- MODO A: Foto nativa del celular (alta resolución) -->
+        <div id="photoModePanel" class="space-y-3">
+          <label class="block cursor-pointer">
+            <input type="file" id="cameraFileInput" accept="image/*" capture="environment" class="hidden" onchange="handleInitialScanUpload(event)" />
+            <div class="border-2 border-dashed border-slate-300 hover:border-slate-900 bg-slate-50 rounded-2xl p-6 text-center transition active:bg-slate-100">
+              <div class="w-14 h-14 bg-amber-100 text-amber-700 rounded-2xl flex items-center justify-center mx-auto mb-2.5">
+                <i data-lucide="camera" class="w-7 h-7"></i>
+              </div>
+              <p class="font-extrabold text-slate-800 text-sm">Sacar foto a la etiqueta</p>
+              <p class="text-xs text-slate-500 mt-1">Se leerá el texto con OCR y la foto quedará adjunta automáticamente al paquete.</p>
+            </div>
+          </label>
+
+          <label class="block cursor-pointer">
+            <input type="file" id="galleryFileInput" accept="image/*" multiple class="hidden" onchange="handleInitialScanUpload(event)" />
+            <div class="min-h-[48px] py-2.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold text-center transition flex items-center justify-center gap-2">
+              <i data-lucide="images" class="w-4 h-4"></i>
+              <span>Elegir una o varias fotos de la galería</span>
+            </div>
+          </label>
+        </div>
+
+        <!-- MODO B: Cámara Web en vivo -->
+        <div id="liveModePanel" class="hidden space-y-3">
+          <div class="relative bg-black rounded-2xl overflow-hidden aspect-[3/4] max-h-80 mx-auto flex items-center justify-center">
+            <video id="liveVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+            <div class="absolute inset-5 border-2 border-amber-400/80 rounded-xl pointer-events-none">
+              <div class="scan-laser absolute inset-x-2 h-0.5 bg-amber-400 shadow-[0_0_8px_#fbbf24]"></div>
+            </div>
+            <p id="cameraErrorMsg" class="hidden text-xs text-white bg-red-600/90 px-3 py-2 rounded-xl mx-4 text-center"></p>
+          </div>
+          <button onclick="captureFromLiveVideo()" class="w-full min-h-[48px] rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold text-sm shadow-md flex items-center justify-center gap-2 active:scale-95 transition">
+            <i data-lucide="aperture" class="w-5 h-5"></i>
+            <span>Capturar y Leer Etiqueta</span>
+          </button>
+        </div>
+
+        <!-- Barra de progreso del OCR -->
+        <div id="ocrProgressBox" class="hidden bg-slate-950 text-white rounded-2xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="flex items-center gap-2 text-amber-400">
+              <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
+              <span id="ocrStatusText">Procesando etiqueta...</span>
+            </span>
+            <span id="ocrPercentText">0%</span>
+          </div>
+          <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden">
+            <div id="ocrProgressBar" class="bg-amber-400 h-full transition-all duration-200" style="width: 10%"></div>
+          </div>
+          <p class="text-[11px] text-slate-400">Leyendo destinatario, dirección, barrio, referencia y teléfono...</p>
+        </div>
+
+        <!-- Canvas oculto para preprocesamiento OCR y compresión de fotos -->
+        <canvas id="workCanvas" class="hidden"></canvas>
+
+        <!-- Botones de demostración rápida -->
+        <div class="pt-2 border-t border-slate-100">
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 text-center">Pruebas rápidas sin cámara</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="closeScannerModal(); loadDemoPreset('flex');" class="min-h-[44px] py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200 text-xs font-extrabold transition">
+              Probar Ejemplo ML Flex
+            </button>
+            <button onclick="closeScannerModal(); loadDemoPreset('planet');" class="min-h-[44px] py-2 px-3 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-950 border border-teal-200 text-xs font-extrabold transition">
+              Probar Ejemplo Planet Express
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: CONFIRMAR / EDITAR PAQUETE + GALERÍA DE FOTOS MÚLTIPLES      -->
+  <!-- ===================================================================== -->
+  <div id="editModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg mx-auto rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[94vh]">
+      
+      <div class="px-5 py-4 bg-slate-950 text-white flex items-center justify-between">
+        <div>
+          <h3 id="editModalTitle" class="font-extrabold text-base">Verificar Paquete</h3>
+          <p id="editModalSubtitle" class="text-[11px] text-slate-400">Revisá los datos y fotos antes de guardar</p>
+        </div>
+        <button onclick="closeEditModal()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="packageForm" onsubmit="savePackageFromForm(event)" class="p-4 overflow-y-auto space-y-3.5">
+        <input type="hidden" id="formPackageId" />
+
+        <!-- Alerta de paquete duplicado -->
+        <div id="duplicateWarning" class="hidden bg-red-50 border border-red-200 text-red-800 rounded-2xl p-3 text-xs font-semibold flex items-start gap-2.5">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-red-600 shrink-0 mt-0.5"></i>
+          <div>
+            <p class="font-extrabold">¡Atención! Este ID de envío ya existe en tu ruta</p>
+            <p class="text-red-700 mt-0.5">Ya tenés cargado un paquete con este mismo número.</p>
+          </div>
+        </div>
+
+        <!-- SECCIÓN DE FOTOS ADJUNTAS (MÚLTIPLES) -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+              <i data-lucide="images" class="w-3.5 h-3.5 text-amber-600"></i>
+              Fotos del paquete (<span id="formPhotoCount">0</span>)
+            </span>
+
+            <div class="flex items-center gap-1.5">
+              <!-- Botón sacar otra foto con cámara -->
+              <label class="cursor-pointer py-1.5 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1 active:scale-95 transition">
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleAddExtraPhotos(event)" />
+                <i data-lucide="camera" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span>+ Foto</span>
+              </label>
+              <!-- Botón agregar desde galería -->
+              <label class="cursor-pointer py-1.5 px-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[11px] font-bold flex items-center gap-1 active:scale-95 transition">
+                <input type="file" accept="image/*" multiple class="hidden" onchange="handleAddExtraPhotos(event)" />
+                <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+                <span>Galería</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Tira horizontal de miniaturas -->
+          <div id="formPhotosGrid" class="flex items-center gap-2 overflow-x-auto pb-1 min-h-[68px]">
+            <!-- Renderizado dinámico -->
+          </div>
+        </div>
+
+        <!-- Tipo de etiqueta y Número de Envío -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Empresa / Tipo</label>
+            <select id="formCarrier" class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
+              <option value="ML FLEX">Mercado Libre FLEX</option>
+              <option value="PLANET EXPRESS">Planet Express</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Nº Envío / Pedido</label>
+            <input type="text" id="formTracking" placeholder="Ej: 48727107564" class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+        </div>
+
+        <!-- Destinatario -->
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Destinatario</label>
+          <input type="text" id="formRecipient" required placeholder="Nombre completo de quien recibe" class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+
+        <!-- Dirección exacta -->
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Dirección (Calle, Nº, Manzana/Solar)</label>
+          <input type="text" id="formAddress" required placeholder="Ej: De Las Garzas 130-4" class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+
+        <!-- Barrio / Localidad -->
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Barrio / Zona</label>
+          <input type="text" id="formNeighborhood" required placeholder="Ej: Montes de Solymar, Canelones" class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+
+        <!-- Referencia / Esquina / Descripción de casa -->
+        <div>
+          <label class="block text-[11px] font-bold text-amber-700 uppercase mb-1">Referencia / Esquina / Fachada</label>
+          <textarea id="formReference" rows="2" placeholder="Ej: Manzana 130 Solar 4. Casa de ladrillo con rejas gris grafito. Esq de los Zorzales" class="w-full bg-amber-50/70 border border-amber-200 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+        </div>
+
+        <!-- Teléfono -->
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+            Teléfono <span class="text-slate-400 font-normal lowercase">(automático en Planet Express, opcional en Flex)</span>
+          </label>
+          <input type="tel" id="formPhone" placeholder="Ej: +59894016844" class="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+
+        <!-- Texto crudo OCR desplegable -->
+        <div id="rawOcrContainer" class="hidden">
+          <button type="button" onclick="toggleRawOcr()" class="text-[11px] font-bold text-slate-400 hover:text-slate-600 underline">
+            Ver texto completo leído por OCR
+          </button>
+          <pre id="rawOcrText" class="hidden mt-1.5 p-2.5 bg-slate-100 rounded-xl text-[10px] text-slate-600 whitespace-pre-wrap max-h-28 overflow-y-auto font-mono"></pre>
+        </div>
+
+        <!-- Botones de acción -->
+        <div class="pt-2 flex gap-2.5">
+          <button type="button" onclick="closeEditModal()" class="w-1/3 min-h-[48px] rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">
+            Cancelar
+          </button>
+          <button type="submit" class="w-2/3 min-h-[48px] rounded-2xl bg-slate-950 hover:bg-slate-800 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2 transition active:scale-95">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+            <span>Guardar Paquete</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: VISOR LIGHTBOX A PANTALLA COMPLETA PARA FOTOS                -->
+  <!-- ===================================================================== -->
+  <div id="lightboxModal" class="hidden fixed inset-0 z-[60] bg-black/95 flex flex-col justify-between p-4">
+    <!-- Barra superior lightbox -->
+    <div class="flex items-center justify-between text-white">
+      <div>
+        <p id="lightboxTitle" class="text-sm font-extrabold truncate max-w-[240px]">Foto del paquete</p>
+        <p id="lightboxCounter" class="text-xs text-slate-400 font-semibold">1 de 1</p>
+      </div>
+      <button onclick="closeLightbox()" class="min-h-[44px] min-w-[44px] rounded-2xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center">
+        <i data-lucide="x" class="w-6 h-6"></i>
+      </button>
+    </div>
+
+    <!-- Imagen ampliada -->
+    <div class="flex-1 flex items-center justify-center my-3 overflow-hidden">
+      <img id="lightboxImg" src="" alt="Imagen de referencia" class="max-h-[75vh] max-w-full object-contain rounded-2xl shadow-2xl" />
+    </div>
+
+    <!-- Controles Anterior / Siguiente -->
+    <div id="lightboxNav" class="flex items-center justify-center gap-4 pb-2">
+      <button onclick="navigateLightbox(-1)" class="min-h-[48px] px-5 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-bold text-sm flex items-center gap-2 active:scale-95 transition">
+        <i data-lucide="chevron-left" class="w-5 h-5"></i>
+        <span>Anterior</span>
+      </button>
+      <button onclick="navigateLightbox(1)" class="min-h-[48px] px-5 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-bold text-sm flex items-center gap-2 active:scale-95 transition">
+        <span>Siguiente</span>
+        <i data-lucide="chevron-right" class="w-5 h-5"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: LIMPIAR DÍA / GESTIONAR JORNADA                              -->
+  <!-- ===================================================================== -->
+  <div id="resetModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-base text-slate-900">Limpiar Día</h3>
+        <button onclick="closeResetModal()" class="p-2 rounded-xl bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 leading-relaxed">
+        Seleccioná qué querés limpiar de la memoria de tu teléfono:
+      </p>
+
+      <div class="space-y-2.5">
+        <button onclick="clearDeliveredPackages()" class="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-950 border border-emerald-200 font-extrabold text-xs flex items-center justify-between transition">
+          <span>Borrar solo los entregados</span>
+          <i data-lucide="check-check" class="w-4 h-4"></i>
+        </button>
+
+        <button onclick="clearAllPackages()" class="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-red-50 hover:bg-red-100 text-red-800 border border-red-200 font-extrabold text-xs flex items-center justify-between transition">
+          <span>Limpiar toda la jornada (Nuevo día)</span>
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TOAST FLOTANTE DE NOTIFICACIÓN                                        -->
+  <!-- ===================================================================== -->
+  <div id="toast" class="fixed top-28 left-1/2 -translate-x-1/2 z-[70] pointer-events-none opacity-0 transition-all duration-300">
+    <div class="bg-slate-950 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-2xl border border-slate-700 flex items-center gap-2 whitespace-nowrap">
+      <i data-lucide="info" class="w-4 h-4 text-amber-400"></i>
+      <span id="toastMessage">Mensaje</span>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- LÓGICA DE APLICACIÓN: OCR, FOTOS COMPRIMIDAS, MAPA LEAFLET Y RUTA     -->
+  <!-- ===================================================================== -->
+  <script>
+    const STORAGE_KEY = 'rutaflex_planet_v2';
+    let packages = [];
+    let currentFilter = 'all'; // 'all' | 'pending' | 'delivered'
+    let currentView = 'list';  // 'list' | 'map'
+    let draftPhotos = [];      // Fotos temporales en el modal de edición/confirmación
+    let liveStream = null;
+
+    // Estado del Lightbox
+    let lightboxPhotos = [];
+    let lightboxIndex = 0;
+    let lightboxPkgName = '';
+
+    // Estado del Mapa Leaflet
+    let leafletMap = null;
+    let markersLayer = null;
+    const DEFAULT_CENTER = [-34.8195, -55.9620]; // Ciudad de la Costa / Solymar
+    const DEFAULT_ZOOM = 13;
+
+    // =========================================================================
+    // INICIALIZACIÓN
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadFromStorage();
+      updateHeaderDate();
+      renderPackages();
+      lucide.createIcons();
+    });
+
+    function updateHeaderDate() {
+      const options = { weekday: 'long', day: 'numeric', month: 'short' };
+      const today = new Date().toLocaleDateString('es-UY', options);
+      document.getElementById('headerDate').textContent = `Jornada: ${today.charAt(0).toUpperCase() + today.slice(1)}`;
+    }
+
+    function loadFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          packages = JSON.parse(raw);
+        }
+      } catch (e) {
+        console.error('Error cargando datos:', e);
+        packages = [];
+      }
+    }
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(packages));
+        return true;
+      } catch (e) {
+        console.error('Error guardando en localStorage:', e);
+        if (e.name === 'QuotaExceededError' || e.code === 22) {
+          showToast('Memoria llena: borrá paquetes entregados o quitá fotos');
+        } else {
+          showToast('No se pudo guardar en la memoria del navegador');
+        }
+        return false;
+      }
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMessage').textContent = msg;
+      toast.classList.remove('opacity-0', '-translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-2');
+      }, 3000);
+    }
+
+    // =========================================================================
+    // BUSCADOR POR DIRECCIÓN Y FILTROS
+    // =========================================================================
+    function toggleSearchBar() {
+      const container = document.getElementById('searchBarContainer');
+      const input = document.getElementById('searchInput');
+      const isHidden = container.classList.contains('hidden');
+
+      if (isHidden) {
+        container.classList.remove('hidden');
+        input.focus();
+      } else {
+        if (input.value.trim() !== '') {
+          clearSearch();
+        }
+        container.classList.add('hidden');
+      }
+    }
+
+    function handleSearchInput() {
+      renderPackages();
+      if (currentView === 'map') {
+        renderMapMarkers(false);
+      }
+    }
+
+    function clearSearch() {
+      document.getElementById('searchInput').value = '';
+      renderPackages();
+      if (currentView === 'map') {
+        renderMapMarkers(true);
+      }
+    }
+
+    function setFilter(filter) {
+      currentFilter = filter;
+      ['all', 'pending', 'delivered'].forEach(tab => {
+        const el = document.getElementById(`tab-${tab}`);
+        if (tab === filter) {
+          el.className = 'min-h-[38px] text-xs font-extrabold rounded-xl transition bg-slate-900 text-white shadow-sm';
+        } else {
+          el.className = 'min-h-[38px] text-xs font-extrabold rounded-xl transition text-slate-500 hover:text-slate-900';
+        }
+      });
+      renderPackages();
+      if (currentView === 'map') {
+        renderMapMarkers(false);
+      }
+    }
+
+    function getFilteredPackages() {
+      const query = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      document.getElementById('clearSearchBtn').classList.toggle('hidden', query.length === 0);
+
+      return packages.filter(pkg => {
+        if (currentFilter === 'pending' && pkg.delivered) return false;
+        if (currentFilter === 'delivered' && !pkg.delivered) return false;
+        if (!query) return true;
+
+        // Prioriza dirección, barrio, referencia y también permite buscar por destinatario o ID
+        const searchable = `${pkg.address} ${pkg.neighborhood} ${pkg.reference} ${pkg.recipient} ${pkg.tracking}`.toLowerCase();
+        return searchable.includes(query);
+      });
+    }
+
+    function updateCounters() {
+      const total = packages.length;
+      const delivered = packages.filter(p => p.delivered).length;
+      const pending = total - delivered;
+      const percent = total > 0 ? Math.round((delivered / total) * 100) : 0;
+
+      document.getElementById('countTotal').textContent = total;
+      document.getElementById('countPending').textContent = pending;
+      document.getElementById('countDelivered').textContent = delivered;
+      document.getElementById('mapBadgeCount').textContent = total;
+      document.getElementById('progressBar').style.width = `${percent}%`;
+    }
+
+    // =========================================================================
+    // ALTERNAR ENTRE VISTA LISTA Y VISTA MAPA
+    // =========================================================================
+    function switchMainView(view) {
+      currentView = view;
+      const listSection = document.getElementById('listViewSection');
+      const mapSection = document.getElementById('mapViewSection');
+      const listBtn = document.getElementById('viewBtn-list');
+      const mapBtn = document.getElementById('viewBtn-map');
+
+      if (view === 'list') {
+        listSection.classList.remove('hidden');
+        mapSection.classList.add('hidden');
+        listBtn.className = 'min-h-[42px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition bg-amber-400 text-slate-950 shadow-sm';
+        mapBtn.className = 'min-h-[42px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition text-slate-300 hover:text-white';
+      } else {
+        listSection.classList.add('hidden');
+        mapSection.classList.remove('hidden');
+        mapBtn.className = 'min-h-[42px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition bg-amber-400 text-slate-950 shadow-sm';
+        listBtn.className = 'min-h-[42px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition text-slate-300 hover:text-white';
+
+        initLeafletMap();
+        setTimeout(() => {
+          leafletMap.invalidateSize();
+          renderMapMarkers(true);
+        }, 120);
+      }
+    }
+
+    // =========================================================================
+    // CONSTRUCCIÓN DE URLS DE NAVEGACIÓN EXTERNA (GOOGLE MAPS Y WAZE)
+    // =========================================================================
+    function buildNavigationQuery(pkg) {
+      const addr = (pkg.address || '').trim();
+      const neigh = (pkg.neighborhood || '').trim();
+      const ref = (pkg.reference || '').trim();
+
+      let cleanStreet = addr.split('·')[0].trim();
+      const cornerMatch = (`${addr} ${ref}`).match(/(?:esquina|esq\.?)\s+([a-zA-ZÁÉÍÓÚÑáéíóúñ0-9\s]+?)(?:[.,;(]|$)/i);
+
+      let searchLocation = cleanStreet;
+      if (cornerMatch && cornerMatch[1]) {
+        const streetWithoutMz = cleanStreet.replace(/manzana\s+\d+\s+solar\s+\d+/i, '').trim();
+        const cornerStreet = cornerMatch[1].trim();
+        searchLocation = streetWithoutMz.length > 2
+          ? `${streetWithoutMz} y ${cornerStreet}`
+          : `${cleanStreet} y ${cornerStreet}`;
+      }
+
+      let fullQuery = searchLocation;
+      if (neigh && !fullQuery.toLowerCase().includes(neigh.split('·')[0].trim().toLowerCase())) {
+        fullQuery += `, ${neigh.split('·')[0].trim()}`;
+      }
+      if (!/uruguay|montevideo|canelones/i.test(fullQuery)) {
+        fullQuery += ', Canelones, Uruguay';
+      } else if (!/uruguay/i.test(fullQuery)) {
+        fullQuery += ', Uruguay';
+      }
+      return fullQuery;
+    }
+
+    function buildExternalMapUrls(pkg) {
+      // Si el repartidor ajustó manualmente el pin en el mapa, usar coordenadas exactas
+      if (pkg.manualPin && typeof pkg.lat === 'number' && typeof pkg.lng === 'number') {
+        return {
+          googleMaps: `https://www.google.com/maps/search/?api=1&query=${pkg.lat},${pkg.lng}`,
+          waze: `https://waze.com/ul?ll=${pkg.lat},${pkg.lng}&navigate=yes`
+        };
+      }
+      const query = encodeURIComponent(buildNavigationQuery(pkg));
+      return {
+        googleMaps: `https://www.google.com/maps/search/?api=1&query=${query}`,
+        waze: `https://waze.com/ul?q=${query}&navigate=yes`
+      };
+    }
+
+    // =========================================================================
+    // GEOCODIFICACIÓN GRATUITA (NOMINATIM / PHOTON) + MAPA LEAFLET
+    // =========================================================================
+    async function geocodePackage(pkg) {
+      const banner = document.getElementById('geocodingBanner');
+      if (banner) banner.classList.remove('hidden');
+
+      try {
+        const query = buildNavigationQuery(pkg);
+        // 1. Intentar con Photon (Komoot/OSM, muy rápido y tolerante)
+        const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&lat=-34.82&lon=-55.96&limit=1`;
+        const res = await fetch(photonUrl);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.features && data.features.length > 0) {
+            const [lng, lat] = data.features[0].geometry.coordinates;
+            // Verificar que esté dentro de Uruguay aproximadamente
+            if (lat < -30 && lat > -35.5 && lng < -53 && lng > -58.8) {
+              pkg.lat = lat;
+              pkg.lng = lng;
+              saveToStorage();
+              if (currentView === 'map') renderMapMarkers(true);
+              return;
+            }
+          }
+        }
+
+        // 2. Fallback con Nominatim OpenStreetMap
+        const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=uy&limit=1&q=${encodeURIComponent(query)}`;
+        const nomRes = await fetch(nomUrl);
+        if (nomRes.ok) {
+          const nomData = await nomRes.json();
+          if (nomData && nomData.length > 0) {
+            pkg.lat = parseFloat(nomData[0].lat);
+            pkg.lng = parseFloat(nomData[0].lon);
+            saveToStorage();
+            if (currentView === 'map') renderMapMarkers(true);
+            return;
+          }
+        }
+
+        // 3. Fallback por barrio en Ciudad de la Costa / Montevideo para que igual aparezca en el mapa
+        const fallbackCoords = getNeighborhoodFallbackCoords(pkg.neighborhood);
+        pkg.lat = fallbackCoords.lat + (Math.random() - 0.5) * 0.004;
+        pkg.lng = fallbackCoords.lng + (Math.random() - 0.5) * 0.004;
+        saveToStorage();
+        if (currentView === 'map') renderMapMarkers(true);
+      } catch (err) {
+        console.warn('Error geocodificando dirección:', err);
+        const fallbackCoords = getNeighborhoodFallbackCoords(pkg.neighborhood);
+        pkg.lat = fallbackCoords.lat;
+        pkg.lng = fallbackCoords.lng;
+        saveToStorage();
+      } finally {
+        if (banner) banner.classList.add('hidden');
+      }
+    }
+
+    function getNeighborhoodFallbackCoords(neighborhood) {
+      const n = (neighborhood || '').toLowerCase();
+      if (n.includes('médanos') || n.includes('medanos')) return { lat: -34.8125, lng: -55.9325 };
+      if (n.includes('montes de solymar')) return { lat: -34.8168, lng: -55.9535 };
+      if (n.includes('solymar')) return { lat: -34.8225, lng: -55.9580 };
+      if (n.includes('lagomar')) return { lat: -34.8320, lng: -55.9780 };
+      if (n.includes('shangril')) return { lat: -34.8450, lng: -56.0020 };
+      if (n.includes('pinar')) return { lat: -34.7980, lng: -55.9080 };
+      if (n.includes('pocitos')) return { lat: -34.9085, lng: -56.1505 };
+      if (n.includes('montevideo')) return { lat: -34.8940, lng: -56.1650 };
+      return { lat: DEFAULT_CENTER[0], lng: DEFAULT_CENTER[1] };
+    }
+
+    function initLeafletMap() {
+      if (leafletMap) return;
+      leafletMap = L.map('deliveryMap', {
+        zoomControl: true
+      }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(leafletMap);
+
+      markersLayer = L.layerGroup().addTo(leafletMap);
+    }
+
+    function createPinIcon(pkg, indexNumber) {
+      const bgHex = pkg.delivered ? '#10b981' : '#f59e0b';
+      const borderHex = pkg.delivered ? '#065f46' : '#78350f';
+      const textHex = pkg.delivered ? '#ffffff' : '#020617';
+
+      const html = `
+        <div style="
+          width: 34px;
+          height: 34px;
+          background: ${bgHex};
+          border: 3px solid ${borderHex};
+          color: ${textHex};
+          border-radius: 50% 50% 50% 0;
+          transform: rotate(-45deg);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          box-shadow: 0 4px 10px rgba(0,0,0,0.35);
+        ">
+          <span style="transform: rotate(45deg); font-weight: 900; font-size: 12px;">
+            ${pkg.delivered ? '✓' : indexNumber}
+          </span>
+        </div>
+      `;
+      return L.divIcon({
+        className: 'custom-pin',
+        html,
+        iconSize: [34, 34],
+        iconAnchor: [17, 34],
+        popupAnchor: [0, -32]
+      });
+    }
+
+    function renderMapMarkers(fitBounds = true) {
+      if (!leafletMap || !markersLayer) return;
+      markersLayer.clearLayers();
+
+      const filtered = getFilteredPackages();
+      const bounds = [];
+
+      filtered.forEach((pkg, idx) => {
+        if (typeof pkg.lat !== 'number' || typeof pkg.lng !== 'number') return;
+
+        const marker = L.marker([pkg.lat, pkg.lng], {
+          icon: createPinIcon(pkg, idx + 1),
+          draggable: true
+        });
+
+        // Permitir arrastrar el pin con el dedo para ajustar ubicación exacta
+        marker.on('dragend', function(e) {
+          const pos = e.target.getLatLng();
+          pkg.lat = pos.lat;
+          pkg.lng = pos.lng;
+          pkg.manualPin = true;
+          saveToStorage();
+          showToast('Ubicación exacta guardada en el mapa');
+          marker.setPopupContent(buildMapPopupHtml(pkg));
+        });
+
+        marker.bindPopup(buildMapPopupHtml(pkg), { maxWidth: 280 });
+        marker.addTo(markersLayer);
+        bounds.push([pkg.lat, pkg.lng]);
+      });
+
+      if (fitBounds && bounds.length > 0) {
+        if (bounds.length === 1) {
+          leafletMap.setView(bounds[0], 16);
+        } else {
+          leafletMap.fitBounds(bounds, { padding: [45, 45], maxZoom: 16 });
+        }
+      }
+    }
+
+    function fitMapToMarkers() {
+      renderMapMarkers(true);
+    }
+
+    function buildMapPopupHtml(pkg) {
+      const maps = buildExternalMapUrls(pkg);
+      const photos = Array.isArray(pkg.photos) ? pkg.photos : [];
+      const isFlex = pkg.carrier === 'ML FLEX';
+
+      const thumbsHtml = photos.length > 0
+        ? `
+          <div style="display:flex; gap:6px; overflow-x:auto; padding:6px 0;">
+            ${photos.map((src, i) => `
+              <img
+                src="${src}"
+                onclick="openLightbox('${pkg.id}', ${i})"
+                style="width:56px; height:56px; object-fit:cover; border-radius:10px; border:1px solid #cbd5e1; cursor:pointer; flex-shrink:0;"
+                alt="Foto ${i + 1}"
+              />
+            `).join('')}
+          </div>
+        `
+        : '';
+
+      return `
+        <div style="padding:12px; font-family:'Inter',sans-serif;">
+          <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px;">
+            <span style="
+              font-size:10px; font-weight:900; padding:2px 6px; border-radius:6px;
+              background:${isFlex ? '#fef3c7' : '#ccfbf1'};
+              color:${isFlex ? '#78350f' : '#115e59'};
+            ">${escapeHtml(pkg.carrier)}</span>
+            ${pkg.tracking ? `<span style="font-size:10px; font-weight:700; color:#64748b;">#${escapeHtml(pkg.tracking)}</span>` : ''}
+          </div>
+
+          <div style="font-size:14px; font-weight:800; color:#0f172a; line-height:1.25;">
+            ${escapeHtml(pkg.recipient)}
+          </div>
+          <div style="font-size:12px; font-weight:700; color:#1e293b; margin-top:3px;">
+            ${escapeHtml(pkg.address)}
+          </div>
+          <div style="font-size:11px; font-weight:600; color:#2563eb;">
+            ${escapeHtml(pkg.neighborhood)}
+          </div>
+
+          ${pkg.reference ? `
+            <div style="margin-top:6px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:6px; font-size:11px; color:#78350f; line-height:1.3;">
+              <strong>Ref:</strong> ${escapeHtml(pkg.reference)}
+            </div>
+          ` : ''}
+
+          ${thumbsHtml}
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;">
+            <a href="${maps.googleMaps}" target="_blank" rel="noopener noreferrer" style="
+              background:#2563eb; color:#fff; text-align:center; padding:7px 4px; border-radius:8px;
+              font-size:11px; font-weight:800; text-decoration:none;
+            ">Google Maps</a>
+            <a href="${maps.waze}" target="_blank" rel="noopener noreferrer" style="
+              background:#e0f2fe; color:#0c4a6e; text-align:center; padding:7px 4px; border-radius:8px;
+              font-size:11px; font-weight:800; text-decoration:none;
+            ">Waze</a>
+          </div>
+
+          <button onclick="toggleDelivered('${pkg.id}')" style="
+            width:100%; margin-top:6px; padding:8px; border-radius:8px; border:none; cursor:pointer;
+            font-size:11px; font-weight:800;
+            background:${pkg.delivered ? '#e2e8f0' : '#0f172a'};
+            color:${pkg.delivered ? '#334155' : '#ffffff'};
+          ">
+            ${pkg.delivered ? '↺ Reabrir Pedido' : '✓ Marcar Entregado'}
+          </button>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // RENDERIZADO DE TARJETAS EN VISTA LISTA (CON FOTOS MÚLTIPLES)
+    // =========================================================================
+    function renderPackages() {
+      updateCounters();
+
+      const listEl = document.getElementById('packagesList');
+      const emptyEl = document.getElementById('emptyState');
+      const filtered = getFilteredPackages();
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        lucide.createIcons();
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+
+      listEl.innerHTML = filtered.map(pkg => {
+        const maps = buildExternalMapUrls(pkg);
+        const isFlex = pkg.carrier === 'ML FLEX';
+        const badgeClass = isFlex
+          ? 'bg-amber-100 text-amber-950 border-amber-300'
+          : 'bg-teal-100 text-teal-950 border-teal-300';
+
+        const photos = Array.isArray(pkg.photos) ? pkg.photos : [];
+        const cleanPhone = (pkg.phone || '').replace(/[^\d+]/g, '');
+        const waPhone = cleanPhone.replace(/^\+/, '');
+        const realIndex = packages.findIndex(item => item.id === pkg.id);
+
+        // Galería de miniaturas directamente en la tarjeta
+        const photosStripHtml = photos.length > 0 ? `
+          <div class="flex items-center gap-2 overflow-x-auto pb-1">
+            ${photos.map((photoUrl, pIdx) => `
+              <button type="button" onclick="openLightbox('${pkg.id}', ${pIdx})" class="relative shrink-0 group rounded-2xl overflow-hidden border-2 border-slate-200 hover:border-amber-400 active:scale-95 transition">
+                <img src="${photoUrl}" alt="Foto paquete ${pIdx + 1}" class="w-16 h-16 sm:w-20 sm:h-20 object-cover" />
+                <span class="absolute bottom-1 right-1 bg-slate-950/75 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md">
+                  ${pIdx + 1}/${photos.length}
+                </span>
+              </button>
+            `).join('')}
+          </div>
+        ` : '';
+
+        return `
+          <article class="bg-white rounded-3xl border ${pkg.delivered ? 'border-emerald-200 bg-emerald-50/20 opacity-80' : 'border-slate-200'} shadow-sm overflow-hidden transition-all">
+            
+            <!-- Cabecera: Empresa, ID, Mover, Editar y Eliminar -->
+            <div class="px-4 pt-3 pb-2.5 flex items-center justify-between gap-2 border-b border-slate-100">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-[11px] font-black px-2.5 py-0.5 rounded-lg border ${badgeClass}">
+                  ${escapeHtml(pkg.carrier)}
+                </span>
+                ${pkg.tracking ? `
+                  <span class="text-xs font-mono font-bold text-slate-500">
+                    #${escapeHtml(pkg.tracking)}
+                  </span>
+                ` : ''}
+                ${pkg.manualPin ? `
+                  <span class="text-[10px] font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md">
+                    Pin exacto
+                  </span>
+                ` : ''}
+              </div>
+
+              <div class="flex items-center gap-1">
+                ${realIndex > 0 ? `
+                  <button onclick="movePackage(${realIndex}, -1)" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Subir parada">
+                    <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                  </button>
+                ` : ''}
+                ${realIndex < packages.length - 1 ? `
+                  <button onclick="movePackage(${realIndex}, 1)" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Bajar parada">
+                    <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                  </button>
+                ` : ''}
+                <button onclick="openEditPackage('${pkg.id}')" class="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100" title="Editar paquete o agregar fotos">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button onclick="deletePackage('${pkg.id}')" class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50" title="Eliminar paquete">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Cuerpo de tarjeta -->
+            <div class="p-4 space-y-3">
+              
+              <!-- Bloque superior: Miniaturas de fotos + Destinatario y Dirección -->
+              <div class="flex items-start gap-3">
+                ${photos.length > 0 ? `
+                  <button type="button" onclick="openLightbox('${pkg.id}', 0)" class="relative shrink-0 w-20 h-24 rounded-2xl overflow-hidden border-2 border-slate-200 shadow-sm active:scale-95 transition">
+                    <img src="${photos[0]}" alt="Foto principal" class="w-full h-full object-cover" />
+                    ${photos.length > 1 ? `
+                      <span class="absolute bottom-1 right-1 bg-slate-950/85 text-amber-400 text-[11px] font-black px-1.5 py-0.5 rounded-lg">
+                        +${photos.length - 1}
+                      </span>
+                    ` : `
+                      <span class="absolute bottom-1 right-1 bg-slate-950/70 text-white p-1 rounded-lg">
+                        <i data-lucide="maximize-2" class="w-3 h-3"></i>
+                      </span>
+                    `}
+                  </button>
+                ` : ''}
+
+                <div class="min-w-0 flex-1 space-y-1.5">
+                  <div>
+                    <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Destinatario</span>
+                    <h3 class="text-base font-extrabold text-slate-900 leading-snug ${pkg.delivered ? 'line-through text-slate-500' : ''}">
+                      ${escapeHtml(pkg.recipient)}
+                    </h3>
+                  </div>
+
+                  <div>
+                    <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Dirección</span>
+                    <p class="text-sm font-extrabold text-slate-900 leading-snug">
+                      ${escapeHtml(pkg.address)}
+                    </p>
+                    <p class="text-xs font-bold text-blue-700">
+                      ${escapeHtml(pkg.neighborhood)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Si tiene más de 1 foto, mostrar tira completa para tocar cualquiera -->
+              ${photos.length > 1 ? photosStripHtml : ''}
+
+              <!-- Referencia destacada en recuadro ámbar -->
+              ${pkg.reference ? `
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex items-start gap-2.5">
+                  <i data-lucide="landmark" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+                  <div>
+                    <span class="block text-[10px] font-black uppercase tracking-wider text-amber-700">Referencia</span>
+                    <p class="text-xs font-semibold text-amber-950 leading-relaxed mt-0.5">
+                      ${escapeHtml(pkg.reference)}
+                    </p>
+                  </div>
+                </div>
+              ` : ''}
+
+              <!-- Botones de Navegación: Google Maps y Waze (mínimo 48px alto) -->
+              <div class="grid grid-cols-2 gap-2 pt-0.5">
+                <a href="${maps.googleMaps}" target="_blank" rel="noopener noreferrer" class="min-h-[48px] px-3 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm transition">
+                  <i data-lucide="navigation" class="w-4 h-4"></i>
+                  <span>Google Maps</span>
+                </a>
+                <a href="${maps.waze}" target="_blank" rel="noopener noreferrer" class="min-h-[48px] px-3 rounded-2xl bg-sky-100 hover:bg-sky-200 active:scale-95 text-sky-950 border border-sky-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="compass" class="w-4 h-4"></i>
+                  <span>Waze</span>
+                </a>
+              </div>
+
+              <!-- Botones de Llamada y WhatsApp (si hay teléfono) -->
+              ${cleanPhone ? `
+                <div class="grid grid-cols-2 gap-2">
+                  <a href="tel:${cleanPhone}" class="min-h-[48px] px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm transition">
+                    <i data-lucide="phone-call" class="w-4 h-4"></i>
+                    <span>Llamar</span>
+                  </a>
+                  <a href="https://wa.me/${waPhone}" target="_blank" rel="noopener noreferrer" class="min-h-[48px] px-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-emerald-950 border border-emerald-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition">
+                    <i data-lucide="message-circle" class="w-4 h-4"></i>
+                    <span>WhatsApp</span>
+                  </a>
+                </div>
+              ` : ''}
+
+              <!-- Botón principal: Marcar Entregado / Deshacer -->
+              <button onclick="toggleDelivered('${pkg.id}')" class="w-full min-h-[48px] px-4 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 transition active:scale-[0.98] ${
+                pkg.delivered
+                  ? 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                  : 'bg-slate-950 hover:bg-slate-800 text-white shadow-sm'
+              }">
+                <i data-lucide="${pkg.delivered ? 'rotate-ccw' : 'check-circle-2'}" class="w-4 h-4 ${pkg.delivered ? 'text-slate-600' : 'text-emerald-400'}"></i>
+                <span>${pkg.delivered ? 'Entregado (Deshacer)' : 'Marcar Entregado'}</span>
+              </button>
+
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // ACCIONES DE PAQUETES Y DEMOS CON IMAGEN DE ETIQUETA GENERADA
+    // =========================================================================
+    function toggleDelivered(id) {
+      const pkg = packages.find(p => p.id === id);
+      if (!pkg) return;
+      pkg.delivered = !pkg.delivered;
+      saveToStorage();
+      renderPackages();
+      if (currentView === 'map') {
+        renderMapMarkers(false);
+      }
+      showToast(pkg.delivered ? '¡Pedido marcado como entregado!' : 'Pedido vuelto a pendientes');
+    }
+
+    function movePackage(index, direction) {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= packages.length) return;
+      const temp = packages[index];
+      packages[index] = packages[targetIndex];
+      packages[targetIndex] = temp;
+      saveToStorage();
+      renderPackages();
+      if (currentView === 'map') renderMapMarkers(false);
+    }
+
+    function deletePackage(id) {
+      packages = packages.filter(p => p.id !== id);
+      saveToStorage();
+      renderPackages();
+      if (currentView === 'map') renderMapMarkers(false);
+      showToast('Paquete eliminado');
+    }
+
+    // Genera una imagen placeholder simulando una etiqueta térmica en Canvas
+    function generateSimulatedLabelImage(carrier, tracking, recipient, address, neighborhood, extraText) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 520;
+      canvas.height = 680;
+      const ctx = canvas.getContext('2d');
+
+      // Fondo papel térmico blanco
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Marco negro
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(18, 18, canvas.width - 36, canvas.height - 36);
+
+      // Franja superior
+      ctx.fillStyle = carrier === 'ML FLEX' ? '#fbbf24' : '#0f766e';
+      ctx.fillRect(21, 21, canvas.width - 42, 76);
+
+      ctx.fillStyle = carrier === 'ML FLEX' ? '#020617' : '#ffffff';
+      ctx.font = '900 30px Inter, sans-serif';
+      ctx.fillText(carrier, 40, 68);
+
+      ctx.font = '700 18px monospace';
+      ctx.fillText(`#${tracking}`, 300, 66);
+
+      // Simulación de código QR / barras
+      ctx.fillStyle = '#0f172a';
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          if ((r + c) % 2 === 0 || (r * c) % 3 === 0) {
+            ctx.fillRect(195 + c * 22, 120 + r * 22, 18, 18);
+          }
+        }
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(20, 275);
+      ctx.lineTo(canvas.width - 20, 275);
+      ctx.stroke();
+
+      // Datos impresos
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 20px Inter, sans-serif';
+      ctx.fillText('DESTINATARIO:', 40, 315);
+      ctx.font = '600 21px Inter, sans-serif';
+      ctx.fillText(recipient.slice(0, 32), 40, 345);
+
+      ctx.font = '800 20px Inter, sans-serif';
+      ctx.fillText('DIRECCIÓN:', 40, 395);
+      ctx.font = '700 22px Inter, sans-serif';
+      ctx.fillText(address.slice(0, 34), 40, 425);
+
+      ctx.font = '700 19px Inter, sans-serif';
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillText(neighborhood.slice(0, 36), 40, 460);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = '500 16px Inter, sans-serif';
+      ctx.fillText(extraText.slice(0, 46), 40, 515);
+      ctx.fillText(extraText.slice(46, 92), 40, 540);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '700 14px Inter, sans-serif';
+      ctx.fillText('ETIQUETA DE PRUEBA • RUTAFLEX & PLANET', 40, 630);
+
+      return canvas.toDataURL('image/jpeg', 0.78);
+    }
+
+    function loadDemoPreset(type) {
+      if (type === 'flex') {
+        const demoPhoto = generateSimulatedLabelImage(
+          'ML FLEX',
+          '48727107564',
+          'Ana Cecilia Sequeira Saravia',
+          'De Las Garzas 130-4',
+          'Montes de Solymar',
+          'Mz 130 Solar 4. Casa ladrillo vista rejas gris grafito. Esq Zorzales'
+        );
+        openConfirmModalWithData({
+          carrier: 'ML FLEX',
+          tracking: '48727107564',
+          recipient: 'Ana Cecilia Sequeira Saravia (BECESEQU)',
+          address: 'De Las Garzas 130-4',
+          neighborhood: 'Montes de Solymar',
+          reference: 'Manzana 130 Solar 4. Casa de ladrillo a la vista con rejas gris grafito. Manzana 130 solar 4. Esq de los Zorzales',
+          phone: '',
+          lat: -34.8152,
+          lng: -55.9518,
+          photos: [demoPhoto]
+        }, 'Ejemplo ML Flex listo');
+      } else {
+        const demoPhoto = generateSimulatedLabelImage(
+          'PLANET EXPRESS',
+          '1MUYM249816',
+          'Cecilia Bidondo',
+          'Av Central Mz 33 Solar 18',
+          'Médanos de Solymar · Canelones',
+          'Apto en Av Central mz 33 solar 18 esq Hawai • Tel: +59894016844'
+        );
+        openConfirmModalWithData({
+          carrier: 'PLANET EXPRESS',
+          tracking: '1MUYM249816',
+          recipient: 'Cecilia Bidondo',
+          address: 'Av Central manzana 33 solar 18 · Apto en Av Central manzana 33 solar 18 esquina Hawai',
+          neighborhood: 'Médanos de Solymar · canelones',
+          reference: 'Apto en Av Central manzana 33 solar 18 esquina Hawai (Envío 43302593 - Bulto 1/1)',
+          phone: '+59894016844',
+          lat: -34.8106,
+          lng: -55.9304,
+          photos: [demoPhoto]
+        }, 'Ejemplo Planet Express listo');
+      }
+    }
+
+    // =========================================================================
+    // VISOR LIGHTBOX A PANTALLA COMPLETA
+    // =========================================================================
+    function openLightbox(pkgId, startIndex = 0) {
+      const pkg = packages.find(p => p.id === pkgId);
+      if (!pkg || !pkg.photos || pkg.photos.length === 0) return;
+
+      lightboxPhotos = pkg.photos;
+      lightboxIndex = startIndex;
+      lightboxPkgName = `${pkg.recipient} — ${pkg.address}`;
+      updateLightboxView();
+      document.getElementById('lightboxModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function openDraftLightbox(startIndex) {
+      if (!draftPhotos || draftPhotos.length === 0) return;
+      lightboxPhotos = draftPhotos;
+      lightboxIndex = startIndex;
+      lightboxPkgName = 'Vista previa de foto adjunta';
+      updateLightboxView();
+      document.getElementById('lightboxModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function updateLightboxView() {
+      document.getElementById('lightboxTitle').textContent = lightboxPkgName;
+      document.getElementById('lightboxCounter').textContent = `Foto ${lightboxIndex + 1} de ${lightboxPhotos.length}`;
+      document.getElementById('lightboxImg').src = lightboxPhotos[lightboxIndex];
+      document.getElementById('lightboxNav').classList.toggle('hidden', lightboxPhotos.length <= 1);
+    }
+
+    function navigateLightbox(step) {
+      if (lightboxPhotos.length <= 1) return;
+      lightboxIndex = (lightboxIndex + step + lightboxPhotos.length) % lightboxPhotos.length;
+      updateLightboxView();
+    }
+
+    function closeLightbox() {
+      document.getElementById('lightboxModal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // ESCÁNER DE ETIQUETAS, COMPRESIÓN DE FOTOS Y OCR (TESSERACT.JS)
+    // =========================================================================
+    function openScannerModal() {
+      document.getElementById('scannerModal').classList.remove('hidden');
+      document.getElementById('ocrProgressBox').classList.add('hidden');
+      switchScanMode('photo');
+      lucide.createIcons();
+    }
+
+    function closeScannerModal() {
+      stopLiveCamera();
+      document.getElementById('scannerModal').classList.add('hidden');
+    }
+
+    function switchScanMode(mode) {
+      const photoPanel = document.getElementById('photoModePanel');
+      const livePanel = document.getElementById('liveModePanel');
+      const photoBtn = document.getElementById('modePhotoBtn');
+      const liveBtn = document.getElementById('modeLiveBtn');
+
+      if (mode === 'photo') {
+        stopLiveCamera();
+        photoPanel.classList.remove('hidden');
+        livePanel.classList.add('hidden');
+        photoBtn.className = 'min-h-[42px] px-3 rounded-xl text-xs font-extrabold bg-white text-slate-900 shadow-sm transition';
+        liveBtn.className = 'min-h-[42px] px-3 rounded-xl text-xs font-extrabold text-slate-500 hover:text-slate-900 transition';
+      } else {
+        photoPanel.classList.add('hidden');
+        livePanel.classList.remove('hidden');
+        liveBtn.className = 'min-h-[42px] px-3 rounded-xl text-xs font-extrabold bg-white text-slate-900 shadow-sm transition';
+        photoBtn.className = 'min-h-[42px] px-3 rounded-xl text-xs font-extrabold text-slate-500 hover:text-slate-900 transition';
+        startLiveCamera();
+      }
+    }
+
+    async function startLiveCamera() {
+      const video = document.getElementById('liveVideo');
+      const errEl = document.getElementById('cameraErrorMsg');
+      errEl.classList.add('hidden');
+
+      try {
+        liveStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1600 } },
+          audio: false
+        });
+        video.srcObject = liveStream;
+      } catch (err) {
+        errEl.textContent = 'No se pudo iniciar la cámara en vivo. Usá "Foto Trasera / Galería".';
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    function stopLiveCamera() {
+      if (liveStream) {
+        liveStream.getTracks().forEach(track => track.stop());
+        liveStream = null;
+      }
+    }
+
+    // Comprime cualquier imagen (File o Video/Canvas) a max 800px JPEG 0.72 para localStorage
+    function compressImageElementToDataUrl(source, srcWidth, srcHeight) {
+      const maxDim = 800;
+      let width = srcWidth;
+      let height = srcHeight;
+
+      if (width > maxDim || height > maxDim) {
+        if (width > height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(source, 0, 0, width, height);
+      return canvas.toDataURL('image/jpeg', 0.72);
+    }
+
+    function fileToCompressedDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = new Image();
+          img.onload = () => {
+            resolve(compressImageElementToDataUrl(img, img.width, img.height));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Prepara canvas en escala de grises y alto contraste para lectura OCR precisa
+    function prepareOcrCanvasFromImage(source, srcWidth, srcHeight) {
+      const maxDim = 1500;
+      let width = srcWidth;
+      let height = srcHeight;
+
+      if (width > maxDim || height > maxDim) {
+        if (width > height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+
+      const canvas = document.getElementById('workCanvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(source, 0, 0, width, height);
+
+      const imgData = ctx.getImageData(0, 0, width, height);
+      const data = imgData.data;
+      const contrast = 45;
+      const factor = (259 * (contrast + 255)) / (255 * (259 - contrast));
+
+      for (let i = 0; i < data.length; i += 4) {
+        const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        let adjusted = factor * (gray - 128) + 128;
+        adjusted = Math.max(0, Math.min(255, adjusted));
+        data[i] = adjusted;
+        data[i + 1] = adjusted;
+        data[i + 2] = adjusted;
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      return canvas;
+    }
+
+    async function handleInitialScanUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      try {
+        // Comprimir todas las fotos seleccionadas para adjuntarlas al paquete
+        const compressedPhotos = [];
+        for (const file of files) {
+          const dataUrl = await fileToCompressedDataUrl(file);
+          compressedPhotos.push(dataUrl);
+        }
+
+        // Ejecutar OCR sobre la primera foto (etiqueta principal)
+        const firstImg = new Image();
+        firstImg.onload = async () => {
+          const ocrCanvas = prepareOcrCanvasFromImage(firstImg, firstImg.width, firstImg.height);
+          await runOcrAndOpenModal(ocrCanvas, compressedPhotos);
+        };
+        firstImg.src = compressedPhotos[0];
+      } catch (err) {
+        console.error(err);
+        showToast('Error procesando la imagen');
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    async function captureFromLiveVideo() {
+      const video = document.getElementById('liveVideo');
+      if (!video || !video.videoWidth) {
+        showToast('Esperando imagen de cámara...');
+        return;
+      }
+
+      const compressedPhoto = compressImageElementToDataUrl(video, video.videoWidth, video.videoHeight);
+      const ocrCanvas = prepareOcrCanvasFromImage(video, video.videoWidth, video.videoHeight);
+      await runOcrAndOpenModal(ocrCanvas, [compressedPhoto]);
+    }
+
+    async function runOcrAndOpenModal(ocrCanvas, attachedPhotos) {
+      const progressBox = document.getElementById('ocrProgressBox');
+      const statusText = document.getElementById('ocrStatusText');
+      const percentText = document.getElementById('ocrPercentText');
+      const progressBar = document.getElementById('ocrProgressBar');
+
+      progressBox.classList.remove('hidden');
+      statusText.textContent = 'Analizando etiqueta...';
+      percentText.textContent = '10%';
+      progressBar.style.width = '10%';
+
+      try {
+        const worker = await Tesseract.createWorker('spa', 1, {
+          logger: m => {
+            if (m.status === 'recognizing text') {
+              const pct = Math.max(15, Math.round(m.progress * 100));
+              statusText.textContent = 'Leyendo dirección y referencia...';
+              percentText.textContent = `${pct}%`;
+              progressBar.style.width = `${pct}%`;
+            } else if (m.status === 'loading language traineddata') {
+              statusText.textContent = 'Cargando idioma español...';
+              percentText.textContent = '30%';
+              progressBar.style.width = '30%';
+            }
+          }
+        });
+
+        const { data: { text } } = await worker.recognize(ocrCanvas);
+        await worker.terminate();
+
+        progressBox.classList.add('hidden');
+        closeScannerModal();
+
+        const parsed = parseShippingLabel(text);
+        parsed.photos = attachedPhotos;
+        openConfirmModalWithData(parsed, 'Etiqueta escaneada', text);
+
+      } catch (err) {
+        console.error('Error OCR:', err);
+        progressBox.classList.add('hidden');
+        closeScannerModal();
+        // Si falló el OCR, igual abrir el formulario con la foto ya adjunta
+        openConfirmModalWithData({
+          carrier: 'ML FLEX',
+          tracking: '',
+          recipient: '',
+          address: '',
+          neighborhood: '',
+          reference: '',
+          phone: '',
+          photos: attachedPhotos
+        }, 'Completar datos manualmente');
+        showToast('No se pudo leer el texto, pero tu foto quedó adjunta');
+      }
+    }
+
+    // =========================================================================
+    // PARSER INTELIGENTE PARA ETIQUETAS ML FLEX Y PLANET EXPRESS
+    // =========================================================================
+    function parseShippingLabel(rawText) {
+      const lines = rawText
+        .split('\n')
+        .map(l => l.trim())
+        .filter(l => l.length > 1);
+
+      const fullText = lines.join('\n');
+      const isPlanet = /planet|pedido\s+[a-z0-9]{6,}|bulto\s+\d/i.test(fullText);
+
+      if (isPlanet) {
+        return parsePlanetExpressLabel(lines, fullText);
+      }
+      return parseMercadoLibreFlexLabel(lines, fullText);
+    }
+
+    function parseMercadoLibreFlexLabel(lines, fullText) {
+      let tracking = '';
+      let address = '';
+      let neighborhood = '';
+      let reference = '';
+      let recipient = '';
+
+      const envioMatch = fullText.match(/env[ií]o\s*:?\s*([\d\s]{8,16})/i);
+      if (envioMatch) tracking = envioMatch[1].replace(/\s+/g, '');
+
+      const dirMatch = fullText.match(/direcci[oó]n\s*:?\s*(.+)/i);
+      if (dirMatch) address = dirMatch[1].trim();
+
+      const barrioMatch = fullText.match(/barrio\s*:?\s*(.+)/i);
+      if (barrioMatch) {
+        neighborhood = barrioMatch[1].trim();
+      } else {
+        const resIdx = lines.findIndex(l => /residencial/i.test(l));
+        if (resIdx > 0 && !/zona/i.test(lines[resIdx - 1])) {
+          neighborhood = lines[resIdx - 1];
+        }
+      }
+
+      const refBlockMatch = fullText.match(/referencia\s*:?\s*([\s\S]*?)(?=destinatario\s*:|$)/i);
+      if (refBlockMatch) {
+        reference = refBlockMatch[1]
+          .replace(/\n+/g, ' ')
+          .replace(/referencia\s*:/ig, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      const destMatch = fullText.match(/destinatario\s*:?\s*(.+)/i);
+      if (destMatch) recipient = destMatch[1].trim();
+
+      return {
+        carrier: 'ML FLEX',
+        tracking,
+        recipient,
+        address,
+        neighborhood,
+        reference,
+        phone: ''
+      };
+    }
+
+    function parsePlanetExpressLabel(lines, fullText) {
+      let tracking = '';
+      let recipient = '';
+      let address = '';
+      let neighborhood = '';
+      let reference = '';
+      let phone = '';
+
+      const pedidoMatch = fullText.match(/pedido\s*:?\s*([A-Z0-9]{5,})/i);
+      if (pedidoMatch) {
+        tracking = pedidoMatch[1].toUpperCase();
+      } else {
+        const envioMatch = fullText.match(/env[ií]o\s*:?\s*(\d{6,})/i);
+        if (envioMatch) tracking = envioMatch[1];
+      }
+
+      const telMatch = fullText.match(/tel\s*:?\s*(\+?598\s*\d{7,9}|09\d\s*\d{3}\s*\d{3})/i);
+      if (telMatch) phone = telMatch[1].replace(/\s+/g, '');
+
+      const pedidoLineIdx = lines.findIndex(l => /pedido/i.test(l));
+      const bultoLineIdx = lines.findIndex(l => /bulto|tel\s*:/i.test(l));
+
+      if (pedidoLineIdx !== -1) {
+        const endIdx = bultoLineIdx !== -1 ? bultoLineIdx : Math.min(lines.length, pedidoLineIdx + 5);
+        const boxLines = lines.slice(pedidoLineIdx + 1, endIdx).filter(l => l.length > 2);
+
+        if (boxLines.length >= 1) recipient = boxLines[0];
+        if (boxLines.length >= 2) {
+          const lastLine = boxLines[boxLines.length - 1];
+          if (/canelones|montevideo|solymar|lagomar|shangrila|pinar|bosque|lomas/i.test(lastLine) && boxLines.length >= 3) {
+            neighborhood = lastLine;
+            address = boxLines.slice(1, boxLines.length - 1).join(' ');
+          } else {
+            address = boxLines.slice(1).join(' ');
+          }
+        }
+      }
+
+      if (address.includes('·')) {
+        reference = address.split('·').slice(1).join(' ').trim();
+      } else if (/esquina|apto|manzana|solar/i.test(address)) {
+        reference = address;
+      }
+
+      return {
+        carrier: 'PLANET EXPRESS',
+        tracking,
+        recipient,
+        address,
+        neighborhood,
+        reference,
+        phone
+      };
+    }
+
+    // =========================================================================
+    // MODAL DE CONFIRMACIÓN / EDICIÓN Y FOTOS MÚLTIPLES
+    // =========================================================================
+    let presetDraftCoords = null;
+
+    function openManualModal() {
+      presetDraftCoords = null;
+      openConfirmModalWithData({
+        carrier: 'ML FLEX',
+        tracking: '',
+        recipient: '',
+        address: '',
+        neighborhood: '',
+        reference: '',
+        phone: '',
+        photos: []
+      }, 'Carga Manual de Paquete');
+    }
+
+    function openEditPackage(id) {
+      const pkg = packages.find(p => p.id === id);
+      if (!pkg) return;
+
+      presetDraftCoords = (typeof pkg.lat === 'number' && typeof pkg.lng === 'number')
+        ? { lat: pkg.lat, lng: pkg.lng, manualPin: !!pkg.manualPin }
+        : null;
+
+      draftPhotos = Array.isArray(pkg.photos) ? [...pkg.photos] : [];
+      renderDraftPhotosGrid();
+
+      document.getElementById('formPackageId').value = pkg.id;
+      document.getElementById('editModalTitle').textContent = 'Editar Paquete y Fotos';
+      document.getElementById('editModalSubtitle').textContent = 'Modificá datos o agregá más fotos de referencia';
+      document.getElementById('formCarrier').value = pkg.carrier;
+      document.getElementById('formTracking').value = pkg.tracking || '';
+      document.getElementById('formRecipient').value = pkg.recipient || '';
+      document.getElementById('formAddress').value = pkg.address || '';
+      document.getElementById('formNeighborhood').value = pkg.neighborhood || '';
+      document.getElementById('formReference').value = pkg.reference || '';
+      document.getElementById('formPhone').value = pkg.phone || '';
+      document.getElementById('duplicateWarning').classList.add('hidden');
+      document.getElementById('rawOcrContainer').classList.add('hidden');
+
+      document.getElementById('editModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function openConfirmModalWithData(data, titleText, rawOcr = '') {
+      presetDraftCoords = (typeof data.lat === 'number' && typeof data.lng === 'number')
+        ? { lat: data.lat, lng: data.lng, manualPin: false }
+        : null;
+
+      draftPhotos = Array.isArray(data.photos) ? [...data.photos] : [];
+      renderDraftPhotosGrid();
+
+      document.getElementById('formPackageId').value = '';
+      document.getElementById('editModalTitle').textContent = titleText || 'Verificar Paquete';
+      document.getElementById('editModalSubtitle').textContent = 'Podés sumar más fotos antes de guardar en ruta';
+
+      document.getElementById('formCarrier').value = data.carrier || 'ML FLEX';
+      document.getElementById('formTracking').value = data.tracking || '';
+      document.getElementById('formRecipient').value = data.recipient || '';
+      document.getElementById('formAddress').value = data.address || '';
+      document.getElementById('formNeighborhood').value = data.neighborhood || '';
+      document.getElementById('formReference').value = data.reference || '';
+      document.getElementById('formPhone').value = data.phone || '';
+
+      const cleanTracking = (data.tracking || '').trim();
+      const isDuplicate = cleanTracking && packages.some(p => (p.tracking || '').trim() === cleanTracking);
+      document.getElementById('duplicateWarning').classList.toggle('hidden', !isDuplicate);
+
+      const rawContainer = document.getElementById('rawOcrContainer');
+      const rawTextEl = document.getElementById('rawOcrText');
+      if (rawOcr) {
+        rawContainer.classList.remove('hidden');
+        rawTextEl.classList.add('hidden');
+        rawTextEl.textContent = rawOcr;
+      } else {
+        rawContainer.classList.add('hidden');
+      }
+
+      document.getElementById('editModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    async function handleAddExtraPhotos(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      for (const file of files) {
+        try {
+          const compressed = await fileToCompressedDataUrl(file);
+          draftPhotos.push(compressed);
+        } catch (err) {
+          console.error('Error comprimiendo foto extra:', err);
+        }
+      }
+      event.target.value = '';
+      renderDraftPhotosGrid();
+      showToast(`${files.length} foto(s) agregada(s)`);
+    }
+
+    function removeDraftPhoto(index) {
+      draftPhotos.splice(index, 1);
+      renderDraftPhotosGrid();
+    }
+
+    function renderDraftPhotosGrid() {
+      const grid = document.getElementById('formPhotosGrid');
+      const countEl = document.getElementById('formPhotoCount');
+      countEl.textContent = draftPhotos.length;
+
+      if (draftPhotos.length === 0) {
+        grid.innerHTML = `
+          <div class="w-full py-3 text-center text-xs text-slate-400 font-medium">
+            Sin fotos adjuntas todavía. Tocá <strong>+ Foto</strong> para agregar.
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = draftPhotos.map((src, idx) => `
+        <div class="relative shrink-0 w-16 h-16 rounded-xl overflow-hidden border border-slate-300 bg-white shadow-sm">
+          <img src="${src}" onclick="openDraftLightbox(${idx})" alt="Foto ${idx + 1}" class="w-full h-full object-cover cursor-pointer" />
+          <button type="button" onclick="removeDraftPhoto(${idx})" class="absolute top-0.5 right-0.5 bg-red-600 text-white rounded-full w-5 h-5 flex items-center justify-center shadow" title="Quitar foto">
+            <i data-lucide="x" class="w-3 h-3"></i>
+          </button>
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    function toggleRawOcr() {
+      document.getElementById('rawOcrText').classList.toggle('hidden');
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').classList.add('hidden');
+      draftPhotos = [];
+    }
+
+    function savePackageFromForm(event) {
+      event.preventDefault();
+
+      const existingId = document.getElementById('formPackageId').value;
+      const pkgData = {
+        carrier: document.getElementById('formCarrier').value,
+        tracking: document.getElementById('formTracking').value.trim(),
+        recipient: document.getElementById('formRecipient').value.trim(),
+        address: document.getElementById('formAddress').value.trim(),
+        neighborhood: document.getElementById('formNeighborhood').value.trim(),
+        reference: document.getElementById('formReference').value.trim(),
+        phone: document.getElementById('formPhone').value.trim(),
+        photos: [...draftPhotos]
+      };
+
+      if (existingId) {
+        const idx = packages.findIndex(p => p.id === existingId);
+        if (idx !== -1) {
+          const prev = packages[idx];
+          const addressChanged = prev.address !== pkgData.address || prev.neighborhood !== pkgData.neighborhood;
+          packages[idx] = { ...prev, ...pkgData };
+
+          saveToStorage();
+          closeEditModal();
+          renderPackages();
+
+          if (addressChanged) {
+            packages[idx].manualPin = false;
+            geocodePackage(packages[idx]);
+          } else if (currentView === 'map') {
+            renderMapMarkers(false);
+          }
+          showToast('Paquete actualizado');
+        }
+      } else {
+        const newPkg = {
+          id: 'pkg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          ...pkgData,
+          delivered: false,
+          lat: presetDraftCoords ? presetDraftCoords.lat : null,
+          lng: presetDraftCoords ? presetDraftCoords.lng : null,
+          manualPin: false,
+          createdAt: new Date().toISOString()
+        };
+
+        packages.unshift(newPkg);
+        saveToStorage();
+        closeEditModal();
+        renderPackages();
+        showToast('¡Paquete agregado a la ruta!');
+
+        // Si no traía coordenadas predefinidas (demo), geocodificar en segundo plano para el mapa
+        if (typeof newPkg.lat !== 'number') {
+          geocodePackage(newPkg);
+        } else if (currentView === 'map') {
+          renderMapMarkers(true);
+        }
+      }
+    }
+
+    // =========================================================================
+    // MODAL DE LIMPIAR DÍA
+    // =========================================================================
+    function openResetModal() {
+      document.getElementById('resetModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeResetModal() {
+      document.getElementById('resetModal').classList.add('hidden');
+    }
+
+    function clearDeliveredPackages() {
+      packages = packages.filter(p => !p.delivered);
+      saveToStorage();
+      closeResetModal();
+      renderPackages();
+      if (currentView === 'map') renderMapMarkers(true);
+      showToast('Pedidos entregados eliminados');
+    }
+
+    function clearAllPackages() {
+      packages = [];
+      saveToStorage();
+      closeResetModal();
+      renderPackages();
+      if (currentView === 'map') renderMapMarkers(true);
+      showToast('Jornada limpiada por completo');
+    }
+  </script>
+</body>
+</html>
